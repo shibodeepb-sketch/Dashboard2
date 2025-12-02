@@ -8,629 +8,770 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
 </head>
 <body class="bg-gray-100">
-    <div id="app" class="container mx-auto p-4"></div>
+<div id="app" class="container mx-auto p-4"></div>
 
-    <script>
-        // Generate synthetic data
-        function generateData() {
-            const seed = 42;
-            const random = (min, max, idx) => {
-                const x = Math.sin(seed + idx) * 10000;
-                return min + (x - Math.floor(x)) * (max - min);
-            };
-
-            const states = ["State A"];
-            const ulbs = ["ULB East", "ULB West", "ULB North", "ULB South"];
-            const wards = Array.from({length: 12}, (_, i) => `Ward ${i + 1}`);
-            const zones = ["Zone 1", "Zone 2", "Zone 3", "Zone 4"];
-            const landUses = ["Residential", "Non-Residential"];
-            
-            const baseLat = 17.40, baseLon = 78.50;
-            const data = [];
-
-            for (let i = 0; i < 800; i++) {
-                const statusRand = random(0, 1, i * 7);
-                let paymentStatus;
-                if (statusRand < 0.60) paymentStatus = "Paid";
-                else if (statusRand < 0.80) paymentStatus = "Overdue - Current Year";
-                else if (statusRand < 0.95) paymentStatus = "Overdue - >1 Year";
-                else paymentStatus = "Partially Paid";
-
-                const landUse = random(0, 1, i * 3) < 0.75 ? "Residential" : "Non-Residential";
-                const assessedTax = landUse === "Non-Residential" 
-                    ? Math.floor(random(8000, 25000, i * 5))
-                    : Math.floor(random(2000, 15000, i * 5));
-
-                let amountPaid, likelihood;
-                if (paymentStatus === "Paid") {
-                    amountPaid = assessedTax + Math.floor(random(-200, 200, i * 11));
-                    likelihood = random(0.05, 0.15, i * 13);
-                } else if (paymentStatus === "Overdue - Current Year") {
-                    amountPaid = Math.floor(assessedTax * random(0, 0.20, i * 17));
-                    likelihood = random(0.50, 0.70, i * 19);
-                } else if (paymentStatus === "Overdue - >1 Year") {
-                    amountPaid = Math.floor(assessedTax * random(0, 0.40, i * 23));
-                    likelihood = random(0.20, 0.40, i * 29);
-                } else {
-                    amountPaid = Math.floor(assessedTax * random(0.40, 0.80, i * 31));
-                    likelihood = random(0.70, 0.90, i * 37);
-                }
-
-                data.push({
-                    property_id: `P${String(i + 1).padStart(4, '0')}`,
-                    state: states[Math.floor(random(0, states.length, i))],
-                    ulb: ulbs[Math.floor(random(0, ulbs.length, i * 2))],
-                    ward: wards[Math.floor(random(0, wards.length, i * 3))],
-                    zone: zones[Math.floor(random(0, zones.length, i * 4))],
-                    lat: baseLat + random(-0.05, 0.05, i * 6),
-                    lon: baseLon + random(-0.05, 0.05, i * 7),
-                    land_use: landUse,
-                    assessed_tax: assessedTax,
-                    payment_status: paymentStatus,
-                    amount_paid: amountPaid,
-                    amount_due: Math.max(0, assessedTax - amountPaid),
-                    likelihood_to_pay: likelihood
-                });
-            }
-            return data;
-        }
-
-        const allData = generateData();
-        let filteredData = [...allData];
-        let pieChart, barChart;
-
-        const statusColors = {
-            'Paid': '#10b981',
-            'Overdue - Current Year': '#f59e0b',
-            'Overdue - >1 Year': '#ef4444',
-            'Partially Paid': '#3b82f6'
+<script>
+    // ------------------------- 1. Synthetic Data -------------------------
+    function generateData() {
+        const seed = 42;
+        const random = (min, max, idx) => {
+            const x = Math.sin(seed + idx) * 10000;
+            return min + (x - Math.floor(x)) * (max - min);
         };
 
-        function applyFilters() {
-            const role = document.getElementById('roleFilter').value;
-            const state = document.getElementById('stateFilter').value;
-            const ulb = document.getElementById('ulbFilter').value;
-            const ward = document.getElementById('wardFilter').value;
-            const zone = document.getElementById('zoneFilter').value;
-            const landuse = document.getElementById('landuseFilter').value;
+        const states = ["State A"];
+        const ulbs = ["ULB East", "ULB West", "ULB North", "ULB South"];
+        const wards = Array.from({length: 12}, (_, i) => `Ward ${i + 1}`);
+        const zones = ["Zone 1", "Zone 2", "Zone 3", "Zone 4"];
+        const landUses = ["Residential", "Non-Residential"];
+        
+        const baseLat = 17.40, baseLon = 78.50;
+        const data = [];
 
-            filteredData = allData.filter(d => {
-                if (state !== 'All' && d.state !== state) return false;
-                if (ulb !== 'All' && d.ulb !== ulb) return false;
-                if (ward !== 'All' && d.ward !== ward) return false;
-                if (zone !== 'All' && d.zone !== zone) return false;
-                if (landuse !== 'All' && d.land_use !== landuse) return false;
-                
-                if (role === 'Ward Officer' && ward !== 'All' && d.ward !== ward) return false;
-                if (role === 'ULB Officer' && ulb !== 'All' && d.ulb !== ulb) return false;
-                
-                return true;
+        for (let i = 0; i < 800; i++) {
+            const statusRand = random(0, 1, i * 7);
+            let paymentStatus;
+            if (statusRand < 0.60) paymentStatus = "Paid";
+            else if (statusRand < 0.80) paymentStatus = "Overdue - Current Year";
+            else if (statusRand < 0.95) paymentStatus = "Overdue - >1 Year";
+            else paymentStatus = "Partially Paid";
+
+            const landUse = random(0, 1, i * 3) < 0.75 ? "Residential" : "Non-Residential";
+            const assessedTax = landUse === "Non-Residential" 
+                ? Math.floor(random(8000, 25000, i * 5))
+                : Math.floor(random(2000, 15000, i * 5));
+
+            let amountPaid, likelihood;
+            if (paymentStatus === "Paid") {
+                amountPaid = assessedTax + Math.floor(random(-200, 200, i * 11));
+                likelihood = random(0.05, 0.15, i * 13);
+            } else if (paymentStatus === "Overdue - Current Year") {
+                amountPaid = Math.floor(assessedTax * random(0, 0.20, i * 17));
+                likelihood = random(0.50, 0.70, i * 19);
+            } else if (paymentStatus === "Overdue - >1 Year") {
+                amountPaid = Math.floor(assessedTax * random(0, 0.40, i * 23));
+                likelihood = random(0.20, 0.40, i * 29);
+            } else {
+                amountPaid = Math.floor(assessedTax * random(0.40, 0.80, i * 31));
+                likelihood = random(0.70, 0.90, i * 37);
+            }
+
+            data.push({
+                property_id: `P${String(i + 1).padStart(4, '0')}`,
+                state: states[Math.floor(random(0, states.length, i))],
+                ulb: ulbs[Math.floor(random(0, ulbs.length, i * 2))],
+                ward: wards[Math.floor(random(0, wards.length, i * 3))],
+                zone: zones[Math.floor(random(0, zones.length, i * 4))],
+                lat: baseLat + random(-0.05, 0.05, i * 6),
+                lon: baseLon + random(-0.05, 0.05, i * 7),
+                land_use: landUse,
+                assessed_tax: assessedTax,
+                payment_status: paymentStatus,
+                amount_paid: amountPaid,
+                amount_due: Math.max(0, assessedTax - amountPaid),
+                likelihood_to_pay: likelihood
             });
+        }
+        return data;
+    }
 
-            updateDashboard();
+    const allData = generateData();
+    let filteredData = [...allData];
+    let pieChart, barChart;
+
+    const statusColors = {
+        'Paid': '#10b981',
+        'Overdue - Current Year': '#f59e0b',
+        'Overdue - >1 Year': '#ef4444',
+        'Partially Paid': '#3b82f6'
+    };
+
+    // ------------------------- 2. Role Context -------------------------
+    function updateRoleContext(role, ulb, ward) {
+        const el = document.getElementById('roleContext');
+        let msg = '';
+        if (role === 'Commissioner') {
+            msg = 'Role: Commissioner – Statewide & multi-ULB strategic view.';
+        } else if (role === 'ULB Officer') {
+            msg = 'Role: ULB Officer – ULB-level performance & defaulter management.';
+            if (ulb === 'All') msg += ' Please select a ULB to see data.';
+        } else if (role === 'Ward Officer') {
+            msg = 'Role: Ward Officer – Ward-level operational & field view.';
+            if (ward === 'All') msg += ' Please select a Ward to see data.';
+        }
+        el.textContent = msg;
+    }
+
+    // ------------------------- 3. Filters & Main Update -------------------------
+    function applyFilters() {
+        const role = document.getElementById('roleFilter').value;
+        const state = document.getElementById('stateFilter').value;
+        const ulb = document.getElementById('ulbFilter').value;
+        const ward = document.getElementById('wardFilter').value;
+        const zone = document.getElementById('zoneFilter').value;
+        const landuse = document.getElementById('landuseFilter').value;
+
+        updateRoleContext(role, ulb, ward);
+
+        let dataScope = [...allData];
+
+        if (state !== 'All') dataScope = dataScope.filter(d => d.state === state);
+        if (ulb !== 'All') dataScope = dataScope.filter(d => d.ulb === ulb);
+        if (ward !== 'All') dataScope = dataScope.filter(d => d.ward === ward);
+        if (zone !== 'All') dataScope = dataScope.filter(d => d.zone === zone);
+        if (landuse !== 'All') dataScope = dataScope.filter(d => d.land_use === landuse);
+
+        if (role === 'ULB Officer' && ulb === 'All') {
+            filteredData = [];
+        } else if (role === 'Ward Officer' && ward === 'All') {
+            filteredData = [];
+        } else {
+            filteredData = dataScope;
         }
 
-        function updateDashboard() {
-            updateKPIs();
-            updateMap();
-            updateTopDefaulters();
-            updateCharts();
-            updateLikelyToPay();
-            updateNearMeMap();
-            updateRouteMap();
-            updateDefaulterList();
+        updateDashboard();
+    }
+
+    function updateDashboard() {
+        updateKPIs();
+        updateMap();
+        updateTopDefaulters();
+        updateCharts();
+        updateLikelyToPay();
+        updateNearMeMap();
+        updateRouteMap();
+        updateDefaulterList();
+    }
+
+    // ------------------------- 4. KPI Cards -------------------------
+    function updateKPIs() {
+        const totalAssessed = filteredData.reduce((sum, d) => sum + d.assessed_tax, 0);
+        const totalCollected = filteredData.reduce((sum, d) => sum + d.amount_paid, 0);
+        const totalDue = filteredData.reduce((sum, d) => sum + d.amount_due, 0);
+        const paid = filteredData.filter(d => d.payment_status === 'Paid').length;
+        const rate = totalAssessed > 0 ? (totalCollected / totalAssessed * 100).toFixed(1) : 0;
+
+        document.getElementById('kpiTotalProps').textContent = filteredData.length.toLocaleString();
+        document.getElementById('kpiAssessed').textContent = `₹${(totalAssessed / 1000000).toFixed(1)}M`;
+        document.getElementById('kpiCollected').textContent = `₹${(totalCollected / 1000000).toFixed(1)}M`;
+        document.getElementById('kpiDue').textContent = `₹${(totalDue / 1000000).toFixed(1)}M`;
+        document.getElementById('kpiRate').textContent = `${rate}%`;
+        document.getElementById('kpiPaid').textContent = paid.toLocaleString();
+    }
+
+    // ------------------------- 5. Spatial Map (UPDATED) -------------------------
+    function updateMap() {
+        const container = document.getElementById('mainMap');
+        
+        if (!filteredData.length) {
+            container.innerHTML = `
+                <div class="p-8 text-center text-gray-500">
+                    No data for current role & filters. 
+                    Please adjust filters or select the required ULB/Ward for this role.
+                </div>`;
+            return;
         }
 
-        function updateKPIs() {
-            const totalAssessed = filteredData.reduce((sum, d) => sum + d.assessed_tax, 0);
-            const totalCollected = filteredData.reduce((sum, d) => sum + d.amount_paid, 0);
-            const totalDue = filteredData.reduce((sum, d) => sum + d.amount_due, 0);
-            const paid = filteredData.filter(d => d.payment_status === 'Paid').length;
-            const rate = totalAssessed > 0 ? (totalCollected / totalAssessed * 100).toFixed(1) : 0;
-
-            document.getElementById('kpiTotalProps').textContent = filteredData.length.toLocaleString();
-            document.getElementById('kpiAssessed').textContent = `₹${(totalAssessed / 1000000).toFixed(1)}M`;
-            document.getElementById('kpiCollected').textContent = `₹${(totalCollected / 1000000).toFixed(1)}M`;
-            document.getElementById('kpiDue').textContent = `₹${(totalDue / 1000000).toFixed(1)}M`;
-            document.getElementById('kpiRate').textContent = `${rate}%`;
-            document.getElementById('kpiPaid').textContent = paid.toLocaleString();
-        }
-
-        function updateMap() {
-            const container = document.getElementById('mainMap');
+        const displayData = filteredData.slice(0, 300);
+        const cols = 25;
+        
+        let gridHTML = '';
+        for (let i = 0; i < displayData.length; i++) {
+            const d = displayData[i];
+            const isDefaulter = d.payment_status.includes('Overdue');
             
-            // Create a visual map with property blocks
-            const displayData = filteredData.slice(0, 300);
-            const cols = 25;
-            const rows = Math.ceil(displayData.length / cols);
-            
-            let gridHTML = '';
-            for (let i = 0; i < displayData.length; i++) {
-                const d = displayData[i];
-                const isDefaulter = d.payment_status.includes('Overdue');
-                
-                // Add stripes for defaulters
-                let style = `background-color: ${statusColors[d.payment_status]}; opacity: 0.85;`;
-                if (isDefaulter) {
-                    if (d.payment_status === 'Overdue - >1 Year') {
-                        style = `background: repeating-linear-gradient(
+            let style = `
+                background-color: ${statusColors[d.payment_status]};
+                opacity: 0.9;
+                height: 14px;
+                box-sizing: border-box;
+            `;
+
+            if (isDefaulter) {
+                if (d.payment_status === 'Overdue - >1 Year') {
+                    style = `
+                        background: repeating-linear-gradient(
                             45deg,
                             ${statusColors[d.payment_status]},
                             ${statusColors[d.payment_status]} 3px,
                             rgba(239, 68, 68, 0.5) 3px,
                             rgba(239, 68, 68, 0.5) 6px
-                        );`;
-                    } else {
-                        style = `background: repeating-linear-gradient(
+                        );
+                        height: 14px;
+                        box-sizing: border-box;
+                    `;
+                } else {
+                    style = `
+                        background: repeating-linear-gradient(
                             45deg,
                             ${statusColors[d.payment_status]},
                             ${statusColors[d.payment_status]} 3px,
                             rgba(245, 158, 11, 0.5) 3px,
                             rgba(245, 158, 11, 0.5) 6px
-                        );`;
-                    }
+                        );
+                        height: 14px;
+                        box-sizing: border-box;
+                    `;
                 }
-                
-                gridHTML += `
-                    <div class="rounded border border-white" 
-                         style="${style} cursor: pointer;"
-                         title="${d.property_id}
+            }
+            
+            gridHTML += `
+                <div class="rounded border border-white" 
+                     style="${style} cursor: pointer;"
+                     title="${d.property_id}
 Ward: ${d.ward}
+ULB: ${d.ulb}
 Status: ${d.payment_status}
 Land Use: ${d.land_use}
 Due: ₹${d.amount_due.toLocaleString()}">
-                    </div>
-                `;
-            }
-            
-            const html = `
-                <div class="p-4">
-                    <p class="text-sm text-gray-600 mb-3 text-center">Spatial Visualization - ${filteredData.length} properties</p>
-                    <div style="display: grid; grid-template-columns: repeat(${cols}, 1fr); gap: 2px; max-height: 450px; overflow-y: auto;">
-                        ${gridHTML}
-                    </div>
-                    <div class="mt-4 text-xs flex justify-center gap-6 flex-wrap">
-                        <div class="flex items-center gap-2">
-                            <div class="w-4 h-4 rounded" style="background-color: ${statusColors['Paid']}"></div>
-                            <span>Tax Paid</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <div class="w-4 h-4 rounded" style="background: repeating-linear-gradient(45deg, ${statusColors['Overdue - Current Year']}, ${statusColors['Overdue - Current Year']} 3px, rgba(245, 158, 11, 0.5) 3px, rgba(245, 158, 11, 0.5) 6px);"></div>
-                            <span>Not paid for this year</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <div class="w-4 h-4 rounded" style="background: repeating-linear-gradient(45deg, ${statusColors['Overdue - >1 Year']}, ${statusColors['Overdue - >1 Year']} 3px, rgba(239, 68, 68, 0.5) 3px, rgba(239, 68, 68, 0.5) 6px);"></div>
-                            <span>Not paid for more than 1 year</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <div class="w-4 h-4 rounded" style="background-color: ${statusColors['Partially Paid']}"></div>
-                            <span>Partially Paid</span>
-                        </div>
-                    </div>
-                    <div class="mt-3 text-xs text-center text-gray-500">
-                        Residential: ${filteredData.filter(d => d.land_use === 'Residential').length} | 
-                        Non-Residential: ${filteredData.filter(d => d.land_use === 'Non-Residential').length}
-                    </div>
                 </div>
             `;
-            container.innerHTML = html;
         }
+        
+        const html = `
+            <div class="p-4">
+                <p class="text-sm text-gray-600 mb-3 text-center">
+                    Spatial Visualization - ${filteredData.length} properties
+                </p>
+                <div style="
+                    display: grid;
+                    grid-template-columns: repeat(${cols}, 1fr);
+                    gap: 2px;
+                    max-height: 450px;
+                    overflow-y: auto;
+                ">
+                    ${gridHTML}
+                </div>
+                <div class="mt-4 text-xs flex justify-center gap-6 flex-wrap">
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded"
+                             style="background-color: ${statusColors['Paid']}"></div>
+                        <span>Tax Paid</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded"
+                             style="background: repeating-linear-gradient(
+                                 45deg,
+                                 ${statusColors['Overdue - Current Year']},
+                                 ${statusColors['Overdue - Current Year']} 3px,
+                                 rgba(245, 158, 11, 0.5) 3px,
+                                 rgba(245, 158, 11, 0.5) 6px
+                             );"></div>
+                        <span>Not paid for this year</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded"
+                             style="background: repeating-linear-gradient(
+                                 45deg,
+                                 ${statusColors['Overdue - >1 Year']},
+                                 ${statusColors['Overdue - >1 Year']} 3px,
+                                 rgba(239, 68, 68, 0.5) 3px,
+                                 rgba(239, 68, 68, 0.5) 6px
+                             );"></div>
+                        <span>Not paid for more than 1 year</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded"
+                             style="background-color: ${statusColors['Partially Paid']}"></div>
+                        <span>Partially Paid</span>
+                    </div>
+                </div>
+                <div class="mt-3 text-xs text-center text-gray-500">
+                    Residential: ${filteredData.filter(d => d.land_use === 'Residential').length} | 
+                    Non-Residential: ${filteredData.filter(d => d.land_use === 'Non-Residential').length}
+                </div>
+            </div>
+        `;
+        container.innerHTML = html;
+    }
 
-        function updateTopDefaulters() {
-            const defaulters = filteredData
-                .filter(d => d.payment_status.includes('Overdue'))
-                .sort((a, b) => b.amount_due - a.amount_due)
-                .slice(0, 10);
+    // ------------------------- 6. Top Defaulters -------------------------
+    function updateTopDefaulters() {
+        const defaulters = filteredData
+            .filter(d => d.payment_status.includes('Overdue'))
+            .sort((a, b) => b.amount_due - a.amount_due)
+            .slice(0, 10);
 
-            const tbody = document.getElementById('topDefaultersBody');
-            tbody.innerHTML = defaulters.map((d, idx) => `
-                <tr class="${idx % 2 === 0 ? 'bg-gray-50' : ''}">
-                    <td class="p-2">${d.property_id}</td>
-                    <td class="p-2">${d.ward}</td>
-                    <td class="p-2 text-right font-semibold">₹${d.amount_due.toLocaleString()}</td>
-                </tr>
-            `).join('');
-        }
+        const tbody = document.getElementById('topDefaultersBody');
+        tbody.innerHTML = defaulters.map((d, idx) => `
+            <tr class="${idx % 2 === 0 ? 'bg-gray-50' : ''}">
+                <td class="p-2">${d.property_id}</td>
+                <td class="p-2">${d.ward}</td>
+                <td class="p-2 text-right font-semibold">₹${d.amount_due.toLocaleString()}</td>
+            </tr>
+        `).join('');
+    }
 
-        function updateCharts() {
-            const statusCounts = {};
-            filteredData.forEach(d => {
-                statusCounts[d.payment_status] = (statusCounts[d.payment_status] || 0) + 1;
-            });
+    // ------------------------- 7. Charts -------------------------
+    function updateCharts() {
+        const statusCounts = {};
+        filteredData.forEach(d => {
+            statusCounts[d.payment_status] = (statusCounts[d.payment_status] || 0) + 1;
+        });
 
-            if (pieChart) pieChart.destroy();
-            pieChart = new Chart(document.getElementById('pieChart'), {
-                type: 'pie',
-                data: {
-                    labels: Object.keys(statusCounts),
-                    datasets: [{
-                        data: Object.values(statusCounts),
-                        backgroundColor: Object.keys(statusCounts).map(k => statusColors[k])
-                    }]
-                },
-                options: { 
-                    responsive: true, 
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { position: 'bottom' }
-                    }
+        if (pieChart) pieChart.destroy();
+        const pieCtx = document.getElementById('pieChart');
+        pieChart = new Chart(pieCtx, {
+            type: 'pie',
+            data: {
+                labels: Object.keys(statusCounts),
+                datasets: [{
+                    data: Object.values(statusCounts),
+                    backgroundColor: Object.keys(statusCounts).map(k => statusColors[k])
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
                 }
-            });
+            }
+        });
 
-            const ulbData = {};
-            filteredData.forEach(d => {
-                if (!ulbData[d.ulb]) ulbData[d.ulb] = { assessed: 0, collected: 0 };
-                ulbData[d.ulb].assessed += d.assessed_tax;
-                ulbData[d.ulb].collected += d.amount_paid;
-            });
+        const ulbData = {};
+        filteredData.forEach(d => {
+            if (!ulbData[d.ulb]) ulbData[d.ulb] = { assessed: 0, collected: 0 };
+            ulbData[d.ulb].assessed += d.assessed_tax;
+            ulbData[d.ulb].collected += d.amount_paid;
+        });
 
-            if (barChart) barChart.destroy();
-            barChart = new Chart(document.getElementById('barChart'), {
-                type: 'bar',
-                data: {
-                    labels: Object.keys(ulbData),
-                    datasets: [
-                        {
-                            label: 'Assessed',
-                            data: Object.values(ulbData).map(d => d.assessed),
-                            backgroundColor: '#3b82f6'
-                        },
-                        {
-                            label: 'Collected',
-                            data: Object.values(ulbData).map(d => d.collected),
-                            backgroundColor: '#10b981'
-                        }
-                    ]
-                },
-                options: { 
-                    responsive: true, 
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { position: 'bottom' }
+        if (barChart) barChart.destroy();
+        const barCtx = document.getElementById('barChart');
+        barChart = new Chart(barCtx, {
+            type: 'bar',
+            data: {
+                labels: Object.keys(ulbData),
+                datasets: [
+                    {
+                        label: 'Assessed',
+                        data: Object.values(ulbData).map(d => d.assessed),
+                        backgroundColor: '#3b82f6'
+                    },
+                    {
+                        label: 'Collected',
+                        data: Object.values(ulbData).map(d => d.collected),
+                        backgroundColor: '#10b981'
                     }
+                ]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
                 }
-            });
+            }
+        });
+    }
+
+    // ------------------------- 8. Likely to Pay -------------------------
+    function updateLikelyToPay() {
+        const likely = filteredData
+            .filter(d => d.payment_status.includes('Overdue') && d.likelihood_to_pay > 0.5)
+            .sort((a, b) => b.likelihood_to_pay - a.likelihood_to_pay)
+            .slice(0, 20);
+
+        const tbody = document.getElementById('likelyToPayBody');
+        tbody.innerHTML = likely.map((d, idx) => `
+            <tr class="${idx % 2 === 0 ? 'bg-gray-50' : ''}">
+                <td class="p-2">${d.property_id}</td>
+                <td class="p-2">${d.ward}</td>
+                <td class="p-2 text-right">₹${d.amount_due.toLocaleString()}</td>
+                <td class="p-2 text-right font-semibold text-green-600">${d.likelihood_to_pay.toFixed(2)}</td>
+            </tr>
+        `).join('');
+    }
+
+    // ------------------------- 9. Near Me View (UPDATED) -------------------------
+    function updateNearMeMap() {
+        const nearMe = filteredData.filter(d => d.payment_status.includes('Overdue'));
+        const container = document.getElementById('nearMeMap');
+        
+        if (!nearMe.length) {
+            container.innerHTML = `
+                <div class="p-4 text-center text-gray-500">
+                    No defaulters in current filter.
+                </div>`;
+            return;
         }
 
-        function updateLikelyToPay() {
-            const likely = filteredData
-                .filter(d => d.payment_status.includes('Overdue') && d.likelihood_to_pay > 0.5)
-                .sort((a, b) => b.likelihood_to_pay - a.likelihood_to_pay)
-                .slice(0, 20);
+        const displayData = nearMe.slice(0, 200);
+        const cols = 20;
+        
+        let gridHTML = '';
+        for (let i = 0; i < displayData.length; i++) {
+            const d = displayData[i];
+            let intensity = Math.min(d.amount_due / 15000, 1);
+            intensity = Math.max(intensity, 0.25);
 
-            const tbody = document.getElementById('likelyToPayBody');
-            tbody.innerHTML = likely.map((d, idx) => `
-                <tr class="${idx % 2 === 0 ? 'bg-gray-50' : ''}">
-                    <td class="p-2">${d.property_id}</td>
-                    <td class="p-2">${d.ward}</td>
-                    <td class="p-2 text-right">₹${d.amount_due.toLocaleString()}</td>
-                    <td class="p-2 text-right font-semibold text-green-600">${d.likelihood_to_pay.toFixed(2)}</td>
-                </tr>
-            `).join('');
-        }
-
-        function updateNearMeMap() {
-            const nearMe = filteredData.filter(d => d.payment_status.includes('Overdue'));
-            const container = document.getElementById('nearMeMap');
-            
-            const displayData = nearMe.slice(0, 200);
-            const cols = 20;
-            
-            let gridHTML = '';
-            for (let i = 0; i < displayData.length; i++) {
-                const d = displayData[i];
-                const intensity = Math.min(d.amount_due / 15000, 1);
-                
-                let style = '';
-                if (d.payment_status === 'Overdue - >1 Year') {
-                    style = `background: repeating-linear-gradient(
+            let style;
+            if (d.payment_status === 'Overdue - >1 Year') {
+                style = `
+                    background: repeating-linear-gradient(
                         45deg,
                         rgba(239, 68, 68, ${intensity}),
                         rgba(239, 68, 68, ${intensity}) 2px,
                         rgba(239, 68, 68, ${intensity * 0.6}) 2px,
                         rgba(239, 68, 68, ${intensity * 0.6}) 4px
-                    );`;
-                } else {
-                    style = `background: repeating-linear-gradient(
+                    );
+                    height: 10px;
+                    box-sizing: border-box;
+                `;
+            } else {
+                style = `
+                    background: repeating-linear-gradient(
                         45deg,
                         rgba(245, 158, 11, ${intensity}),
                         rgba(245, 158, 11, ${intensity}) 2px,
                         rgba(245, 158, 11, ${intensity * 0.6}) 2px,
                         rgba(245, 158, 11, ${intensity * 0.6}) 4px
-                    );`;
-                }
-                
-                gridHTML += `
-                    <div class="rounded-sm border border-gray-200" 
-                         style="${style} cursor: pointer;"
-                         title="${d.property_id} - ₹${d.amount_due.toLocaleString()}">
-                    </div>
+                    );
+                    height: 10px;
+                    box-sizing: border-box;
                 `;
             }
             
-            const html = `
-                <div class="p-4">
-                    <p class="text-sm text-gray-600 mb-3 text-center">${nearMe.length} defaulters in area</p>
-                    <div style="display: grid; grid-template-columns: repeat(${cols}, 1fr); gap: 1px; max-height: 300px; overflow-y: auto;">
-                        ${gridHTML}
-                    </div>
-                    <div class="mt-3 text-xs text-center text-gray-600">
-                        Darker shades indicate higher outstanding amounts
-                    </div>
+            gridHTML += `
+                <div class="rounded-sm border border-gray-200" 
+                     style="${style} cursor: pointer;"
+                     title="${d.property_id} - ₹${d.amount_due.toLocaleString()}">
                 </div>
             `;
-            container.innerHTML = html;
+        }
+        
+        const html = `
+            <div class="p-4">
+                <p class="text-sm text-gray-600 mb-3 text-center">${nearMe.length} defaulters in area</p>
+                <div style="
+                    display: grid;
+                    grid-template-columns: repeat(${cols}, 1fr);
+                    gap: 1px;
+                    max-height: 300px;
+                    overflow-y: auto;
+                ">
+                    ${gridHTML}
+                </div>
+                <div class="mt-3 text-xs text-center text-gray-600">
+                    Darker shades indicate higher outstanding amounts
+                </div>
+            </div>
+        `;
+        container.innerHTML = html;
+    }
+
+    // ------------------------- 10. Route Plan -------------------------
+    function updateRouteMap() {
+        const topDefaulters = filteredData
+            .filter(d => d.payment_status.includes('Overdue'))
+            .sort((a, b) => b.amount_due - a.amount_due)
+            .slice(0, 10);
+
+        const container = document.getElementById('routeMap');
+        if (!topDefaulters.length) {
+            container.innerHTML = `
+                <div class="p-4 text-center text-gray-500">
+                    No defaulters for route planning in current filter.
+                </div>`;
+            return;
         }
 
-        function updateRouteMap() {
-            const topDefaulters = filteredData
-                .filter(d => d.payment_status.includes('Overdue'))
-                .sort((a, b) => b.amount_due - a.amount_due)
-                .slice(0, 10);
-
-            const container = document.getElementById('routeMap');
-            const html = `
-                <div class="p-4">
-                    <p class="text-sm text-gray-600 mb-4 text-center">Optimized collection route for top 10 defaulters</p>
-                    <div class="flex items-center justify-around">
-                        ${topDefaulters.map((d, idx) => `
-                            <div class="flex flex-col items-center">
-                                <div class="w-12 h-12 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold">
-                                    ${idx + 1}
-                                </div>
-                                <div class="text-xs mt-1">${d.property_id}</div>
-                                <div class="text-xs text-gray-600">₹${(d.amount_due / 1000).toFixed(0)}K</div>
+        const html = `
+            <div class="p-4">
+                <p class="text-sm text-gray-600 mb-4 text-center">
+                    Optimized collection route for top 10 defaulters
+                </p>
+                <div class="flex items-center justify-around">
+                    ${topDefaulters.map((d, idx) => `
+                        <div class="flex flex-col items-center">
+                            <div class="w-12 h-12 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold">
+                                ${idx + 1}
                             </div>
-                            ${idx < topDefaulters.length - 1 ? '<div class="text-2xl text-blue-500">→</div>' : ''}
-                        `).join('')}
-                    </div>
+                            <div class="text-xs mt-1">${d.property_id}</div>
+                            <div class="text-xs text-gray-600">₹${(d.amount_due / 1000).toFixed(0)}K</div>
+                        </div>
+                        ${idx < topDefaulters.length - 1 ? '<div class="text-2xl text-blue-500">→</div>' : ''}
+                    `).join('')}
                 </div>
-            `;
-            container.innerHTML = html;
+            </div>
+        `;
+        container.innerHTML = html;
+    }
+
+    // ------------------------- 11. Defaulter List + CSV -------------------------
+    function updateDefaulterList() {
+        const defaulters = filteredData
+            .filter(d => d.payment_status.includes('Overdue'))
+            .sort((a, b) => b.amount_due - a.amount_due)
+            .slice(0, 50);
+
+        const tbody = document.getElementById('defaulterListBody');
+        tbody.innerHTML = defaulters.map((d, idx) => `
+            <tr class="${idx % 2 === 0 ? 'bg-gray-50' : ''}">
+                <td class="p-2">${d.property_id}</td>
+                <td class="p-2">${d.ulb}</td>
+                <td class="p-2">${d.ward}</td>
+                <td class="p-2">${d.zone}</td>
+                <td class="p-2">
+                    <span class="px-2 py-1 rounded text-xs ${
+                        d.payment_status === 'Overdue - >1 Year' 
+                            ? 'bg-red-100 text-red-800' 
+                            : 'bg-yellow-100 text-yellow-800'
+                    }">
+                        ${d.payment_status}
+                    </span>
+                </td>
+                <td class="p-2 text-right font-semibold">₹${d.amount_due.toLocaleString()}</td>
+                <td class="p-2 text-right">${d.likelihood_to_pay.toFixed(2)}</td>
+            </tr>
+        `).join('');
+    }
+
+    function downloadCSV() {
+        const defaulters = filteredData.filter(d => d.payment_status.includes('Overdue'));
+        if (!defaulters.length) {
+            alert('No defaulters for current filters.');
+            return;
         }
 
-        function updateDefaulterList() {
-            const defaulters = filteredData
-                .filter(d => d.payment_status.includes('Overdue'))
-                .sort((a, b) => b.amount_due - a.amount_due)
-                .slice(0, 50);
+        const headers = [
+            'Property ID',
+            'State',
+            'ULB',
+            'Ward',
+            'Zone',
+            'Land Use',
+            'Assessed Tax',
+            'Amount Paid',
+            'Amount Due',
+            'Payment Status',
+            'Likelihood to Pay'
+        ];
+        const rows = defaulters.map(d => [
+            d.property_id,
+            d.state,
+            d.ulb,
+            d.ward,
+            d.zone,
+            d.land_use,
+            d.assessed_tax,
+            d.amount_paid,
+            d.amount_due,
+            d.payment_status,
+            d.likelihood_to_pay.toFixed(2)
+        ]);
+        
+        const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'defaulters_filtered.csv';
+        a.click();
+        window.URL.revokeObjectURL(url);
+    }
 
-            const tbody = document.getElementById('defaulterListBody');
-            tbody.innerHTML = defaulters.map((d, idx) => `
-                <tr class="${idx % 2 === 0 ? 'bg-gray-50' : ''}">
-                    <td class="p-2">${d.property_id}</td>
-                    <td class="p-2">${d.ulb}</td>
-                    <td class="p-2">${d.ward}</td>
-                    <td class="p-2">${d.zone}</td>
-                    <td class="p-2">
-                        <span class="px-2 py-1 rounded text-xs ${
-                            d.payment_status === 'Overdue - >1 Year' 
-                                ? 'bg-red-100 text-red-800' 
-                                : 'bg-yellow-100 text-yellow-800'
-                        }">
-                            ${d.payment_status}
-                        </span>
-                    </td>
-                    <td class="p-2 text-right font-semibold">₹${d.amount_due.toLocaleString()}</td>
-                    <td class="p-2 text-right">${d.likelihood_to_pay.toFixed(2)}</td>
-                </tr>
-            `).join('');
-        }
+    // ------------------------- 12. Init Layout -------------------------
+    function initApp() {
+        const app = document.getElementById('app');
+        app.innerHTML = `
+            <!-- Header -->
+            <div class="bg-gradient-to-r from-blue-600 to-blue-800 text-white rounded-lg shadow-lg p-6 mb-6">
+                <h1 class="text-3xl font-bold">🏛️ Property Tax MIS-GIS Dashboard</h1>
+                <p class="text-blue-100 mt-1">Decision Support System for Municipal Tax Management</p>
+                <p id="roleContext" class="mt-2 text-xs text-blue-100 italic"></p>
+            </div>
 
-        function downloadCSV() {
-            const defaulters = filteredData.filter(d => d.payment_status.includes('Overdue'));
-            const headers = ['Property ID', 'ULB', 'Ward', 'Zone', 'Status', 'Amount Due', 'Likelihood'];
-            const rows = defaulters.map(d => [
-                d.property_id, d.ulb, d.ward, d.zone, d.payment_status, d.amount_due, d.likelihood_to_pay.toFixed(2)
-            ]);
-            
-            const csv = [headers, ...rows].map(row => row.join(',')).join('\\n');
-            const blob = new Blob([csv], { type: 'text/csv' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'defaulters_list.csv';
-            a.click();
-        }
-
-        function initApp() {
-            const app = document.getElementById('app');
-            app.innerHTML = `
-                <!-- Header -->
-                <div class="bg-gradient-to-r from-blue-600 to-blue-800 text-white rounded-lg shadow-lg p-6 mb-6">
-                    <h1 class="text-3xl font-bold">🏛️ Property Tax MIS-GIS Dashboard</h1>
-                    <p class="text-blue-100 mt-1">Decision Support System for Municipal Tax Management</p>
+            <!-- Filters -->
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Role</label>
+                    <select id="roleFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <option value="Commissioner">👔 Commissioner</option>
+                        <option value="ULB Officer">🏢 ULB Officer</option>
+                        <option value="Ward Officer">📍 Ward Officer</option>
+                    </select>
                 </div>
-
-                <!-- Filters -->
-                <div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
-                    <div>
-                        <label class="block text-sm font-semibold mb-1">Role</label>
-                        <select id="roleFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                            <option value="Commissioner">👔 Commissioner</option>
-                            <option value="ULB Officer">🏢 ULB Officer</option>
-                            <option value="Ward Officer">📍 Ward Officer</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold mb-1">State</label>
-                        <select id="stateFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                            <option value="All">All</option>
-                            <option value="State A">State A</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold mb-1">ULB</label>
-                        <select id="ulbFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                            <option value="All">All</option>
-                            <option value="ULB East">ULB East</option>
-                            <option value="ULB West">ULB West</option>
-                            <option value="ULB North">ULB North</option>
-                            <option value="ULB South">ULB South</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold mb-1">Ward</label>
-                        <select id="wardFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                            <option value="All">All</option>
-                            ${Array.from({length: 12}, (_, i) => `<option value="Ward ${i + 1}">Ward ${i + 1}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold mb-1">Zone</label>
-                        <select id="zoneFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                            <option value="All">All</option>
-                            <option value="Zone 1">Zone 1</option>
-                            <option value="Zone 2">Zone 2</option>
-                            <option value="Zone 3">Zone 3</option>
-                            <option value="Zone 4">Zone 4</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-semibold mb-1">Land Use</label>
-                        <select id="landuseFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                            <option value="All">All</option>
-                            <option value="Residential">Residential</option>
-                            <option value="Non-Residential">Non-Residential</option>
-                        </select>
-                    </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">State</label>
+                    <select id="stateFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <option value="All">All</option>
+                        <option value="State A">State A</option>
+                    </select>
                 </div>
-
-                <!-- KPI Cards -->
-                <div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
-                    <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-blue-500">
-                        <p class="text-gray-500 text-sm">Total Properties</p>
-                        <p class="text-2xl font-bold text-blue-600" id="kpiTotalProps">0</p>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-purple-500">
-                        <p class="text-gray-500 text-sm">Total Assessed</p>
-                        <p class="text-2xl font-bold text-purple-600" id="kpiAssessed">₹0</p>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-green-500">
-                        <p class="text-gray-500 text-sm">Total Collected</p>
-                        <p class="text-2xl font-bold text-green-600" id="kpiCollected">₹0</p>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-red-500">
-                        <p class="text-gray-500 text-sm">Total Due</p>
-                        <p class="text-2xl font-bold text-red-600" id="kpiDue">₹0</p>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-yellow-500">
-                        <p class="text-gray-500 text-sm">Collection Rate</p>
-                        <p class="text-2xl font-bold text-yellow-600" id="kpiRate">0%</p>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-green-500">
-                        <p class="text-gray-500 text-sm">Properties Paid</p>
-                        <p class="text-2xl font-bold text-green-600" id="kpiPaid">0</p>
-                    </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">ULB</label>
+                    <select id="ulbFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <option value="All">All</option>
+                        <option value="ULB East">ULB East</option>
+                        <option value="ULB West">ULB West</option>
+                        <option value="ULB North">ULB North</option>
+                        <option value="ULB South">ULB South</option>
+                    </select>
                 </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Ward</label>
+                    <select id="wardFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <option value="All">All</option>
+                        ${Array.from({length: 12}, (_, i) => `<option value="Ward ${i + 1}">Ward ${i + 1}</option>`).join('')}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Zone</label>
+                    <select id="zoneFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <option value="All">All</option>
+                        <option value="Zone 1">Zone 1</option>
+                        <option value="Zone 2">Zone 2</option>
+                        <option value="Zone 3">Zone 3</option>
+                        <option value="Zone 4">Zone 4</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Land Use</label>
+                    <select id="landuseFilter" onchange="applyFilters()" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <option value="All">All</option>
+                        <option value="Residential">Residential</option>
+                        <option value="Non-Residential">Non-Residential</option>
+                    </select>
+                </div>
+            </div>
 
-                <!-- Main Content -->
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-                    <div class="lg:col-span-2 bg-white rounded-lg shadow-md p-4">
-                        <h2 class="text-xl font-bold mb-4">🗺️ Spatial Map - Property Payment Status</h2>
-                        <div id="mainMap" style="height: 500px; overflow: hidden;"></div>
-                    </div>
-                    
-                    <div class="bg-white rounded-lg shadow-md p-4">
-                        <h2 class="text-xl font-bold mb-4 text-red-600">🚨 Top 10 Defaulters</h2>
-                        <div style="max-height: 500px; overflow-y: auto;">
-                            <table class="w-full text-sm">
-                                <thead class="bg-gray-800 text-white sticky top-0">
-                                    <tr>
-                                        <th class="p-2 text-left">Property ID</th>
-                                        <th class="p-2 text-left">Ward</th>
-                                        <th class="p-2 text-right">Amount Due</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="topDefaultersBody"></tbody>
-                            </table>
-                        </div>
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
+                <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-blue-500">
+                    <p class="text-gray-500 text-sm">Total Properties</p>
+                    <p class="text-2xl font-bold text-blue-600" id="kpiTotalProps">0</p>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-purple-500">
+                    <p class="text-gray-500 text-sm">Total Assessed</p>
+                    <p class="text-2xl font-bold text-purple-600" id="kpiAssessed">₹0</p>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-green-500">
+                    <p class="text-gray-500 text-sm">Total Collected</p>
+                    <p class="text-2xl font-bold text-green-600" id="kpiCollected">₹0</p>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-red-500">
+                    <p class="text-gray-500 text-sm">Total Due</p>
+                    <p class="text-2xl font-bold text-red-600" id="kpiDue">₹0</p>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-yellow-500">
+                    <p class="text-gray-500 text-sm">Collection Rate</p>
+                    <p class="text-2xl font-bold text-yellow-600" id="kpiRate">0%</p>
+                </div>
+                <div class="bg-white rounded-lg shadow-md p-4 border-l-4 border-green-500">
+                    <p class="text-gray-500 text-sm">Properties Paid</p>
+                    <p class="text-2xl font-bold text-green-600" id="kpiPaid">0</p>
+                </div>
+            </div>
+
+            <!-- Main Content -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                <div class="lg:col-span-2 bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4">🗺️ Spatial Map - Property Payment Status</h2>
+                    <div id="mainMap" style="height: 500px; overflow: hidden;"></div>
+                </div>
+                
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4 text-red-600">🚨 Top 10 Defaulters</h2>
+                    <div style="max-height: 500px; overflow-y: auto;">
+                        <table class="w-full text-sm">
+                            <thead class="bg-gray-800 text-white sticky top-0">
+                                <tr>
+                                    <th class="p-2 text-left">Property ID</th>
+                                    <th class="p-2 text-left">Ward</th>
+                                    <th class="p-2 text-right">Amount Due</th>
+                                </tr>
+                            </thead>
+                            <tbody id="topDefaultersBody"></tbody>
+                        </table>
                     </div>
                 </div>
+            </div>
 
-                <!-- Charts -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                    <div class="bg-white rounded-lg shadow-md p-4">
-                        <h2 class="text-xl font-bold mb-4">📊 Payment Status Distribution</h2>
-                        <div style="height: 300px;">
-                            <canvas id="pieChart"></canvas>
-                        </div>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4">
-                        <h2 class="text-xl font-bold mb-4">💰 Tax Collection by ULB</h2>
-                        <div style="height: 300px;">
-                            <canvas id="barChart"></canvas>
-                        </div>
+            <!-- Charts -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4">📊 Payment Status Distribution</h2>
+                    <div style="height: 300px;">
+                        <canvas id="pieChart"></canvas>
                     </div>
                 </div>
-
-                <!-- Likely to Pay & Near Me -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                    <div class="bg-white rounded-lg shadow-md p-4">
-                        <h2 class="text-xl font-bold mb-4">🎯 Likely to Pay but Overdue (Top 20)</h2>
-                        <div style="max-height: 400px; overflow-y: auto;">
-                            <table class="w-full text-sm">
-                                <thead class="bg-gray-800 text-white sticky top-0">
-                                    <tr>
-                                        <th class="p-2 text-left">Property ID</th>
-                                        <th class="p-2 text-left">Ward</th>
-                                        <th class="p-2 text-right">Due</th>
-                                        <th class="p-2 text-right">Likelihood</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="likelyToPayBody"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="bg-white rounded-lg shadow-md p-4">
-                        <h2 class="text-xl font-bold mb-4">📍 Near Me View (Defaulters)</h2>
-                        <div id="nearMeMap" style="height: 350px;"></div>
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4">💰 Tax Collection by ULB</h2>
+                    <div style="height: 300px;">
+                        <canvas id="barChart"></canvas>
                     </div>
                 </div>
+            </div>
 
-                <!-- Route Planning -->
-                <div class="bg-white rounded-lg shadow-md p-4 mb-6">
-                    <h2 class="text-xl font-bold mb-4">🚶 Collection Route Plan (Top 10 Defaulters)</h2>
-                    <div id="routeMap" style="height: 150px;"></div>
-                </div>
-
-                <!-- Defaulter List -->
-                <div class="bg-white rounded-lg shadow-md p-4 mb-6">
-                    <div class="flex justify-between items-center mb-4">
-                        <h2 class="text-xl font-bold">📋 Complete Defaulter List</h2>
-                        <button onclick="downloadCSV()" class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700">
-                            📥 Download CSV
-                        </button>
-                    </div>
+            <!-- Likely to Pay & Near Me -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4">🎯 Likely to Pay but Overdue (Top 20)</h2>
                     <div style="max-height: 400px; overflow-y: auto;">
                         <table class="w-full text-sm">
                             <thead class="bg-gray-800 text-white sticky top-0">
                                 <tr>
                                     <th class="p-2 text-left">Property ID</th>
-                                    <th class="p-2 text-left">ULB</th>
                                     <th class="p-2 text-left">Ward</th>
-                                    <th class="p-2 text-left">Zone</th>
-                                    <th class="p-2 text-left">Status</th>
-                                    <th class="p-2 text-right">Amount Due</th>
+                                    <th class="p-2 text-right">Due</th>
                                     <th class="p-2 text-right">Likelihood</th>
                                 </tr>
                             </thead>
-                            <tbody id="defaulterListBody"></tbody>
+                            <tbody id="likelyToPayBody"></tbody>
                         </table>
                     </div>
                 </div>
-
-                <!-- Footer -->
-                <div class="text-center text-gray-500 text-sm">
-                    <hr class="mb-4">
-                    © 2025 Property Tax MIS-GIS Dashboard | Last Updated: ${new Date().toLocaleDateString()}
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4">📍 Near Me View (Defaulters)</h2>
+                    <div id="nearMeMap" style="height: 350px;"></div>
                 </div>
-            `;
+            </div>
 
-            applyFilters();
-        }
+            <!-- Route Planning -->
+            <div class="bg-white rounded-lg shadow-md p-4 mb-6">
+                <h2 class="text-xl font-bold mb-4">🚶 Collection Route Plan (Top 10 Defaulters)</h2>
+                <div id="routeMap" style="height: 150px;"></div>
+            </div>
 
-        window.addEventListener('load', initApp);
-    </script>
+            <!-- Defaulter List -->
+            <div class="bg-white rounded-lg shadow-md p-4 mb-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold">📋 Complete Defaulter List</h2>
+                    <button onclick="downloadCSV()" class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700">
+                        📥 Download CSV
+                    </button>
+                </div>
+                <div style="max-height: 400px; overflow-y: auto;">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-800 text-white sticky top-0">
+                            <tr>
+                                <th class="p-2 text-left">Property ID</th>
+                                <th class="p-2 text-left">ULB</th>
+                                <th class="p-2 text-left">Ward</th>
+                                <th class="p-2 text-left">Zone</th>
+                                <th class="p-2 text-left">Status</th>
+                                <th class="p-2 text-right">Amount Due</th>
+                                <th class="p-2 text-right">Likelihood</th>
+                            </tr>
+                        </thead>
+                        <tbody id="defaulterListBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="text-center text-gray-500 text-sm">
+                <hr class="mb-4">
+                © 2025 Property Tax MIS-GIS Dashboard | Last Updated: ${new Date().toLocaleDateString()}
+            </div>
+        `;
+
+        applyFilters();
+    }
+
+    window.addEventListener('load', initApp);
+</script>
 </body>
 </html>
+
