@@ -94,41 +94,69 @@
             msg = 'Role: Commissioner – Statewide & multi-ULB strategic view.';
         } else if (role === 'ULB Officer') {
             msg = 'Role: ULB Officer – ULB-level performance & defaulter management.';
-            if (ulb === 'All') msg += ' Please select a ULB to see data.';
         } else if (role === 'Ward Officer') {
             msg = 'Role: Ward Officer – Ward-level operational & field view.';
-            if (ward === 'All') msg += ' Please select a Ward to see data.';
         }
         el.textContent = msg;
     }
 
-    // ------------------------- 3. Filters & Main Update -------------------------
+    // ------------------------- 3. Filters & Main Update (ROLE-AWARE) -------------------------
     function applyFilters() {
-        const role = document.getElementById('roleFilter').value;
-        const state = document.getElementById('stateFilter').value;
-        const ulb = document.getElementById('ulbFilter').value;
-        const ward = document.getElementById('wardFilter').value;
-        const zone = document.getElementById('zoneFilter').value;
-        const landuse = document.getElementById('landuseFilter').value;
+        let role = document.getElementById('roleFilter').value;
+        let state = document.getElementById('stateFilter').value;
+        let ulb = document.getElementById('ulbFilter').value;
+        let ward = document.getElementById('wardFilter').value;
+        let zone = document.getElementById('zoneFilter').value;
+        let landuse = document.getElementById('landuseFilter').value;
 
+        // Role context text
         updateRoleContext(role, ulb, ward);
 
         let dataScope = [...allData];
 
-        if (state !== 'All') dataScope = dataScope.filter(d => d.state === state);
-        if (ulb !== 'All') dataScope = dataScope.filter(d => d.ulb === ulb);
-        if (ward !== 'All') dataScope = dataScope.filter(d => d.ward === ward);
+        // State filter (common)
+        if (state !== 'All') {
+            dataScope = dataScope.filter(d => d.state === state);
+        }
+
+        // Role-specific behaviour
+        if (role === 'Commissioner') {
+            // Commissioner can use all filters as given
+            if (ulb !== 'All') dataScope = dataScope.filter(d => d.ulb === ulb);
+            if (ward !== 'All') dataScope = dataScope.filter(d => d.ward === ward);
+
+        } else if (role === 'ULB Officer') {
+            // Must be within exactly one ULB – auto-pick if "All"
+            const ulbSelect = document.getElementById('ulbFilter');
+            if (ulb === 'All') {
+                const firstULB = Array.from(ulbSelect.options).find(o => o.value !== 'All');
+                if (firstULB) {
+                    ulb = firstULB.value;
+                    ulbSelect.value = ulb;
+                }
+            }
+            dataScope = dataScope.filter(d => d.ulb === ulb);
+            if (ward !== 'All') dataScope = dataScope.filter(d => d.ward === ward);
+
+        } else if (role === 'Ward Officer') {
+            // Must be within exactly one Ward – auto-pick if "All"
+            const wardSelect = document.getElementById('wardFilter');
+            if (ward === 'All') {
+                const firstWard = Array.from(wardSelect.options).find(o => o.value !== 'All');
+                if (firstWard) {
+                    ward = firstWard.value;
+                    wardSelect.value = ward;
+                }
+            }
+            dataScope = dataScope.filter(d => d.ward === ward);
+            if (ulb !== 'All') dataScope = dataScope.filter(d => d.ulb === ulb);
+        }
+
+        // Zone & landuse filters (common, applied after role filters)
         if (zone !== 'All') dataScope = dataScope.filter(d => d.zone === zone);
         if (landuse !== 'All') dataScope = dataScope.filter(d => d.land_use === landuse);
 
-        if (role === 'ULB Officer' && ulb === 'All') {
-            filteredData = [];
-        } else if (role === 'Ward Officer' && ward === 'All') {
-            filteredData = [];
-        } else {
-            filteredData = dataScope;
-        }
-
+        filteredData = dataScope;
         updateDashboard();
     }
 
@@ -159,7 +187,7 @@
         document.getElementById('kpiPaid').textContent = paid.toLocaleString();
     }
 
-    // ------------------------- 5. Spatial Map (UPDATED) -------------------------
+    // ------------------------- 5. Spatial Map -------------------------
     function updateMap() {
         const container = document.getElementById('mainMap');
         
@@ -167,7 +195,7 @@
             container.innerHTML = `
                 <div class="p-8 text-center text-gray-500">
                     No data for current role & filters. 
-                    Please adjust filters or select the required ULB/Ward for this role.
+                    Please adjust filters.
                 </div>`;
             return;
         }
@@ -302,8 +330,11 @@ Due: ₹${d.amount_due.toLocaleString()}">
         `).join('');
     }
 
-    // ------------------------- 7. Charts -------------------------
+    // ------------------------- 7. Charts (ROLE-AWARE AGGREGATION) -------------------------
     function updateCharts() {
+        const role = document.getElementById('roleFilter').value;
+
+        // Payment status pie
         const statusCounts = {};
         filteredData.forEach(d => {
             statusCounts[d.payment_status] = (statusCounts[d.payment_status] || 0) + 1;
@@ -329,11 +360,25 @@ Due: ₹${d.amount_due.toLocaleString()}">
             }
         });
 
-        const ulbData = {};
+        // Hierarchical bar aggregation
+        let aggField, title;
+        if (role === 'Commissioner') {
+            aggField = 'ulb';
+            title = 'Tax Collection by ULB';
+        } else if (role === 'ULB Officer') {
+            aggField = 'ward';
+            title = 'Tax Collection by Ward';
+        } else {
+            aggField = 'zone';
+            title = 'Tax Collection by Zone';
+        }
+
+        const aggData = {};
         filteredData.forEach(d => {
-            if (!ulbData[d.ulb]) ulbData[d.ulb] = { assessed: 0, collected: 0 };
-            ulbData[d.ulb].assessed += d.assessed_tax;
-            ulbData[d.ulb].collected += d.amount_paid;
+            const key = d[aggField];
+            if (!aggData[key]) aggData[key] = { assessed: 0, collected: 0 };
+            aggData[key].assessed += d.assessed_tax;
+            aggData[key].collected += d.amount_paid;
         });
 
         if (barChart) barChart.destroy();
@@ -341,16 +386,16 @@ Due: ₹${d.amount_due.toLocaleString()}">
         barChart = new Chart(barCtx, {
             type: 'bar',
             data: {
-                labels: Object.keys(ulbData),
+                labels: Object.keys(aggData),
                 datasets: [
                     {
                         label: 'Assessed',
-                        data: Object.values(ulbData).map(d => d.assessed),
+                        data: Object.values(aggData).map(d => d.assessed),
                         backgroundColor: '#3b82f6'
                     },
                     {
                         label: 'Collected',
-                        data: Object.values(ulbData).map(d => d.collected),
+                        data: Object.values(aggData).map(d => d.collected),
                         backgroundColor: '#10b981'
                     }
                 ]
@@ -359,7 +404,11 @@ Due: ₹${d.amount_due.toLocaleString()}">
                 responsive: true, 
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { position: 'bottom' }
+                    legend: { position: 'bottom' },
+                    title: {
+                        display: true,
+                        text: title
+                    }
                 }
             }
         });
@@ -383,7 +432,7 @@ Due: ₹${d.amount_due.toLocaleString()}">
         `).join('');
     }
 
-    // ------------------------- 9. Near Me View (UPDATED) -------------------------
+    // ------------------------- 9. Near Me View -------------------------
     function updateNearMeMap() {
         const nearMe = filteredData.filter(d => d.payment_status.includes('Overdue'));
         const container = document.getElementById('nearMeMap');
@@ -697,7 +746,7 @@ Due: ₹${d.amount_due.toLocaleString()}">
                     </div>
                 </div>
                 <div class="bg-white rounded-lg shadow-md p-4">
-                    <h2 class="text-xl font-bold mb-4">💰 Tax Collection by ULB</h2>
+                    <h2 class="text-xl font-bold mb-4">💰 Tax Collection by ULB / Ward / Zone</h2>
                     <div style="height: 300px;">
                         <canvas id="barChart"></canvas>
                     </div>
@@ -767,11 +816,12 @@ Due: ₹${d.amount_due.toLocaleString()}">
             </div>
         `;
 
-        applyFilters();
+        applyFilters(); // initial render
     }
 
     window.addEventListener('load', initApp);
 </script>
 </body>
 </html>
+
 
